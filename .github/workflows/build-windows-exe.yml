@@ -99,39 +99,10 @@ jobs:
           Set-Location $installerDir
           $scriptPath = Join-Path $installerDir "LIBRAX-ERP.nsi"
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          # Documentation is optional in the source archive; NSIS must not abort when it is absent.
-          $docsPattern = '(?im)^(\s*File\s+)(["\x27]?\.\./Documentation/\*\.\*["\x27]?)\s*          $guardPattern = '(?is)!if\s+/FileExists\b.*?!endif'
-          $patchedScript = [regex]::Replace($scriptText, $guardPattern, '', 1)
-          if ($patchedScript -ne $scriptText) {
-            Set-Content -LiteralPath $scriptPath -Value $patchedScript -Encoding utf8
-            $scriptText = $patchedScript
-          }
-          $filePattern = '(?im)^\s*File\s+/r\s+"\$\{LIBRAX_PUBLISH_DIR\}/\*\.\*"\s*$'
-          $fileReplacement = '  File /r "${LIBRAX_PUBLISH_DIR}\*"'
-          $patchedScript = [regex]::Replace($scriptText, $filePattern, $fileReplacement, 1)
-          if ($patchedScript -eq $scriptText) { throw "Could not locate the expected NSIS recursive File directive; refusing to create an incomplete installer." }
-          Set-Content -LiteralPath $scriptPath -Value $patchedScript -Encoding utf8
-          $nsisPublishDir = $stagingDir.Replace('\', '/')
-          Write-Host "NSIS staging directory: $nsisPublishDir"
-          & $makensis "/DLIBRAX_PUBLISH_DIR=$nsisPublishDir" "/DLIBRAX_VERSION=1.3.0" "/DLIBRAX_OUTPUT=$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe" "LIBRAX-ERP.nsi"
-          if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed with exit code $LASTEXITCODE." }
-          $setup = "$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe"
-          if (-not (Test-Path -LiteralPath $setup)) { throw "Setup EXE was not created." }
-          if ((Get-Item -LiteralPath $setup).Length -lt 1000000) { throw "Setup EXE is unexpectedly small; refusing to upload." }
-
-      - name: Upload Windows installer and portable application
-        uses: actions/upload-artifact@v4
-        with:
-          name: LIBRAX-ERP-Windows-x64-1.3.0
-          path: |
-            LIBRAX-ERP-Setup.exe
-            source/publish/win-x64/**
-          if-no-files-found: error
-          compression-level: 6
-          retention-days: 30
-
-          $docsPatched = [regex]::Replace($scriptText, $docsPattern, '$1/nonfatal $2', 1)
-          if ($docsPatched -eq $scriptText) { throw "Could not locate the optional Documentation File directive; refusing an unverified installer script." }
+          # Documentation is optional in this archive; mark only that file inclusion as nonfatal.
+          $docsPattern = '(?im)^\s*File\s+"?\.\./Documentation/\*\.\*"?\s*$'
+          $docsPatched = [regex]::Replace($scriptText, $docsPattern, 'File /nonfatal "../Documentation/*.*"', 1)
+          if ($docsPatched -eq $scriptText) { throw "Could not locate optional Documentation inclusion." }
           Set-Content -LiteralPath $scriptPath -Value $docsPatched -Encoding utf8
           $scriptText = $docsPatched
           $guardPattern = '(?is)!if\s+/FileExists\b.*?!endif'
