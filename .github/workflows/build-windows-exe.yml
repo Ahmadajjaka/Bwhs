@@ -99,8 +99,14 @@ jobs:
           Set-Location $installerDir
           $scriptPath = Join-Path $installerDir "LIBRAX-ERP.nsi"
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          # The documentation folder is optional; NSIS should skip it when absent.
-          $docPattern = '(?im)^(\s*File\s+)(?!/nonfatal\b)(.*Documentation/\*\.\*)\s*          $guardPattern = '(?is)!if\s+/FileExists\b.*?!endif'
+          # The documentation folder is optional; skip it when absent.
+          $docPattern = '(?im)^(\s*File\s+)(?!/nonfatal\b)(.*Documentation/\*\.\*)\s*$'
+          $docPatched = [regex]::Replace($scriptText, $docPattern, '$1/nonfatal $2', 1)
+          if ($docPatched -ne $scriptText) {
+            Set-Content -LiteralPath $scriptPath -Value $docPatched -Encoding utf8
+            $scriptText = $docPatched
+          }
+          $guardPattern = '(?is)!if\s+/FileExists\b.*?!endif'
           $patchedScript = [regex]::Replace($scriptText, $guardPattern, '', 1)
           if ($patchedScript -ne $scriptText) {
             Set-Content -LiteralPath $scriptPath -Value $patchedScript -Encoding utf8
