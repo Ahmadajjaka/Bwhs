@@ -60,7 +60,15 @@ jobs:
 
       - name: Publish self-contained Windows x64 application
         working-directory: source
-        run: dotnet publish LIBRAX.Desktop/LIBRAX.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o publish/win-x64
+        run: dotnet publish LIBRAX.Desktop/LIBRAX.Desktop.csproj -c Release -r win-x64 --self-contained true -p:UseAppHost=true -p:PublishSingleFile=false -o publish/win-x64
+
+      - name: Verify Windows application host
+        working-directory: source
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath "publish\\win-x64" | Select-Object Name, Length
+          $app = Join-Path "publish\\win-x64" "LIBRAX.ERP.exe"
+          if (-not (Test-Path -LiteralPath $app)) { throw "Self-contained publish did not produce LIBRAX.ERP.exe. Check UseAppHost and publish output." }
 
       - name: Install NSIS
         shell: pwsh
