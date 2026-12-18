@@ -89,26 +89,34 @@ jobs:
           $stagingDir = Join-Path $installerDir "_publish"
           if (Test-Path -LiteralPath $stagingDir) { Remove-Item -LiteralPath $stagingDir -Recurse -Force }
           New-Item -ItemType Directory -Path $stagingDir | Out-Null
-          Copy-Item -Path (Join-Path $publishDir "*") -Destination $stagingDir -Recurse -Force
+          & robocopy $publishDir $stagingDir /E /NFL /NDL /NJH /NJS /NC /NS
+          if ($LASTEXITCODE -ge 8) { throw "Robocopy failed with exit code $LASTEXITCODE." }
+          $stagedFiles = @(Get-ChildItem -LiteralPath $stagingDir -File -Recurse)
+          if ($stagedFiles.Count -eq 0) { throw "Publish staging directory contains no files." }
           $stagedExe = Join-Path $stagingDir "LIBRAX.ERP.exe"
           if (-not (Test-Path -LiteralPath $stagedExe)) { throw "Staged NSIS executable is missing at $stagedExe" }
+          Write-Host "Staged $($stagedFiles.Count) files, including LIBRAX.ERP.exe."
           Set-Location $installerDir
           $scriptPath = Join-Path $installerDir "LIBRAX-ERP.nsi"
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          # Remove only the preprocessor existence guard; the actual File directives remain mandatory.
           $guardPattern = '(?is)!if\s+/FileExists\b.*?!endif'
           $patchedScript = [regex]::Replace($scriptText, $guardPattern, '', 1)
-          if ($patchedScript -eq $scriptText) {
-            Write-Host "Installer script has no compile-time FileExists guard; continuing with actual File inclusion checks."
-          } else {
-            Write-Host "Removed NSIS compile-time FileExists guard; actual File inclusion remains enabled."
+          if ($patchedScript -ne $scriptText) {
             Set-Content -LiteralPath $scriptPath -Value $patchedScript -Encoding utf8
+            $scriptText = $patchedScript
           }
+          $filePattern = '(?im)^\s*File\s+/r\s+"\$\{LIBRAX_PUBLISH_DIR\}/\*\.\*"\s*$'
+          $fileReplacement = '  File /r "${LIBRAX_PUBLISH_DIR}\*"'
+          $patchedScript = [regex]::Replace($scriptText, $filePattern, $fileReplacement, 1)
+          if ($patchedScript -eq $scriptText) { throw "Could not locate the expected NSIS recursive File directive; refusing to create an incomplete installer." }
+          Set-Content -LiteralPath $scriptPath -Value $patchedScript -Encoding utf8
           $nsisPublishDir = $stagingDir.Replace('\', '/')
           Write-Host "NSIS staging directory: $nsisPublishDir"
           & $makensis "/DLIBRAX_PUBLISH_DIR=$nsisPublishDir" "/DLIBRAX_VERSION=1.3.0" "/DLIBRAX_OUTPUT=$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe" "LIBRAX-ERP.nsi"
           if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed with exit code $LASTEXITCODE." }
-          if (-not (Test-Path "$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe")) { throw "Setup EXE was not created." }
+          $setup = "$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe"
+          if (-not (Test-Path -LiteralPath $setup)) { throw "Setup EXE was not created." }
+          if ((Get-Item -LiteralPath $setup).Length -lt 1000000) { throw "Setup EXE is unexpectedly small; refusing to upload." }
 
       - name: Upload Windows installer and portable application
         uses: actions/upload-artifact@v4
