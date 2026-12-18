@@ -30,25 +30,16 @@ jobs:
       - name: Apply Windows backup verification fix
         shell: pwsh
         run: |
-          $file = "source\\LIBRAX.Infrastructure\\ErpService.Admin.cs"
+          $file = "source\LIBRAX.Infrastructure\ErpService.Admin.cs"
           $text = Get-Content -LiteralPath $file -Raw
-          $oldVerify = @'
-          try { return ExtractAndCheck(zipPath, out var temp) && Cleanup(temp); }
-          catch { return false; }
-          '@
-          $newVerify = @'
-          string temp = string.Empty;
-          try { return ExtractAndCheck(zipPath, out temp); }
-          catch { return false; }
-          finally { if (!string.IsNullOrWhiteSpace(temp)) { try { Cleanup(temp); } catch { } } }
-          '@
-          if (-not $text.Contains($oldVerify.Trim())) { throw "Expected VerifyBackupAsync implementation was not found; refusing an unsafe patch." }
-          $text = $text.Replace($oldVerify.Trim(), $newVerify.Trim())
+          $pattern = 'try\s*\{\s*return ExtractAndCheck\(zipPath, out var temp\) && Cleanup\(temp\);\s*\}\s*catch\s*\{\s*return false;\s*\}'
+          $replacement = 'string temp = string.Empty;' + [Environment]::NewLine + '            try { return ExtractAndCheck(zipPath, out temp); }' + [Environment]::NewLine + '            catch { return false; }' + [Environment]::NewLine + '            finally { if (!string.IsNullOrWhiteSpace(temp)) { try { Cleanup(temp); } catch { } } }'
+          $patched = [regex]::Replace($text, $pattern, $replacement, 1)
+          if ($patched -eq $text) { throw "VerifyBackupAsync implementation was not patched; refusing to continue." }
           $oldConnection = 'Data Source={tempDb};Mode=ReadOnly'
-          $newConnection = 'Data Source={tempDb};Mode=ReadOnly;Pooling=False'
-          if (-not $text.Contains($oldConnection)) { throw "Expected temporary backup connection string was not found." }
-          $text = $text.Replace($oldConnection, $newConnection)
-          Set-Content -LiteralPath $file -Value $text -Encoding utf8
+          if (-not $patched.Contains($oldConnection)) { throw "Expected temporary backup connection string was not found." }
+          $patched = $patched.Replace($oldConnection, 'Data Source={tempDb};Mode=ReadOnly;Pooling=False')
+          Set-Content -LiteralPath $file -Value $patched -Encoding utf8
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
