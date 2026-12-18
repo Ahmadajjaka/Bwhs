@@ -99,12 +99,7 @@ jobs:
           Set-Location $installerDir
           $scriptPath = Join-Path $installerDir "LIBRAX-ERP.nsi"
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          # Documentation is optional in this archive; mark only that file inclusion as nonfatal.
-          $docsPattern = '(?im)^\s*File\s+"?\.\./Documentation/\*\.\*"?\s*$'
-          $docsPatched = [regex]::Replace($scriptText, $docsPattern, 'File /nonfatal "../Documentation/*.*"', 1)
-          if ($docsPatched -eq $scriptText) { throw "Could not locate optional Documentation inclusion." }
-          Set-Content -LiteralPath $scriptPath -Value $docsPatched -Encoding utf8
-          $scriptText = $docsPatched
+          # Keep the archive's Documentation directory intact; do not rewrite its NSIS include.
           $guardPattern = '(?is)!if\s+/FileExists\b.*?!endif'
           $patchedScript = [regex]::Replace($scriptText, $guardPattern, '', 1)
           if ($patchedScript -ne $scriptText) {
