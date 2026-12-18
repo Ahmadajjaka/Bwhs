@@ -82,8 +82,12 @@ jobs:
             if ($command) { $makensis = $command.Source }
             else { throw "NSIS was installed but makensis.exe could not be located." }
           }
+          $publishDir = (Resolve-Path "$env:GITHUB_WORKSPACE\source\publish\win-x64").Path.Replace('\', '/')
+          $appExe = Join-Path $publishDir "LIBRAX.ERP.exe"
+          if (-not (Test-Path -LiteralPath $appExe)) { throw "Verified publish executable is missing at $appExe" }
           Set-Location "$env:GITHUB_WORKSPACE\source\Installer"
-          & $makensis "/DLIBRAX_PUBLISH_DIR=../publish/win-x64" "/DLIBRAX_VERSION=1.3.0" "/DLIBRAX_OUTPUT=$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe" "LIBRAX-ERP.nsi"
+          Write-Host "NSIS publish directory: $publishDir"
+          & $makensis "/DLIBRAX_PUBLISH_DIR=$publishDir" "/DLIBRAX_VERSION=1.3.0" "/DLIBRAX_OUTPUT=$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe" "LIBRAX-ERP.nsi"
           if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed with exit code $LASTEXITCODE." }
           if (-not (Test-Path "$env:GITHUB_WORKSPACE\LIBRAX-ERP-Setup.exe")) { throw "Setup EXE was not created." }
 
